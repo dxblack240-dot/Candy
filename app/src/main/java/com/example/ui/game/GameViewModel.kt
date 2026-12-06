@@ -65,6 +65,7 @@ data class GameUiState(
   val infinityMultiplier: Float = 1.0f,
   val board: List<List<BoardCell>> = emptyList(),
   val score: Int = 0,
+  val waveScore: Int = 0,
   val movesLeft: Int = 24,
   val jelliesRemaining: Int = 0,
   val totalJellies: Int = 0,
@@ -76,6 +77,7 @@ data class GameUiState(
   val activeBooster: BoosterType? = null,
   val statusNotice: String? = null,
   val earnedStars: Int = 0,
+  val targetBannerShown: Boolean = false,
 )
 
 class GameViewModel(application: Application) : AndroidViewModel(application) {
@@ -101,6 +103,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
   private var internalBoard: Array<Array<BoardCell>> = emptyArray()
   private var activeTurnJob: Job? = null
   private var hintJob: Job? = null
+  private var pendingPause = false
 
   init {
     viewModelScope.launch {
@@ -113,6 +116,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
   fun startLevel(levelNumber: Int) {
     activeTurnJob?.cancel()
     hintJob?.cancel()
+    pendingPause = false
     val config = InfinityLevelGenerator.generateLevel(levelNumber)
     internalBoard = engine.createInitialBoard(config)
     val jellies = engine.countRemainingJellies(internalBoard)
@@ -124,6 +128,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
       infinityMultiplier = 1.0f,
       board = snapshotBoard(),
       score = 0,
+      waveScore = 0,
       movesLeft = config.maxMoves,
       jelliesRemaining = jellies,
       totalJellies = jellies,
@@ -135,6 +140,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
   fun startInfinityMarathon() {
     activeTurnJob?.cancel()
     hintJob?.cancel()
+    pendingPause = false
     val config = InfinityLevelGenerator.generateLevel(1)
     internalBoard = engine.createInitialBoard(config)
     val jellies = engine.countRemainingJellies(internalBoard)
@@ -146,6 +152,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
       infinityMultiplier = 1.0f,
       board = snapshotBoard(),
       score = 0,
+      waveScore = 0,
       movesLeft = 25,
       jelliesRemaining = jellies,
       totalJellies = jellies,
@@ -167,12 +174,17 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
   }
 
   fun pauseGame() {
-    _uiState.update { state ->
-      if (state.status == GameStatus.IDLE) state.copy(status = GameStatus.PAUSED) else state
+    val current = _uiState.value.status
+    if (current == GameStatus.IDLE) {
+      pendingPause = false
+      _uiState.update { it.copy(status = GameStatus.PAUSED) }
+    } else if (current == GameStatus.ANIMATING) {
+      pendingPause = true
     }
   }
 
   fun resumeGame() {
+    pendingPause = false
     _uiState.update { state ->
       if (state.status == GameStatus.PAUSED) state.copy(status = GameStatus.IDLE) else state
     }
@@ -317,6 +329,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         it.copy(
           board = snapshotBoard(),
           score = it.score + gained,
+          waveScore = it.waveScore + gained,
           jelliesRemaining = res.jelliesRemaining,
         )
       }
@@ -394,6 +407,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
           it.copy(
             board = snapshotBoard(),
             score = it.score + gained,
+            waveScore = it.waveScore + gained,
             jelliesRemaining = res.jelliesRemaining,
             comboCount = 2,
             comboBanner = comboTextFor(2),
@@ -459,6 +473,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         it.copy(
           board = snapshotBoard(),
           score = it.score + gained,
+          waveScore = it.waveScore + gained,
           jelliesRemaining = res.jelliesRemaining,
           comboCount = combo,
           comboBanner = if (combo >= 2) comboTextFor(combo) else null,
@@ -479,70 +494,106 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     val state = _uiState.value
     val config = state.levelConfig
 
-    val objectiveMet = when (val obj = config.objective) {
-      is LevelObjective.Score -> state.score >= obj.targetScore
-      is LevelObjective.ClearJelly -> state.jelliesRemaining == 0 && state.score >= obj.minScore
+    // In Infinity Marathon, evaluate objective against points earned in THIS wave (waveScore)
+    if (state.isInfinityMarathon) {
+      val waveMet = when (val obj = config.objective) {
+        is LevelObjective.Score -> state.waveScore >= obj.targetScore
+        is LevelObjective.ClearJelly -> state.jelliesRemaining == 0
+      }
+
+      if (waveMet) {
+        val nextWave = state.infinityWave + 1
+        val bonusMoves = 8
+        val newMoves = (state.movesLeft + bonusMoves).coerceAtMost(35)
+        val nextConfig = InfinityLevelGenerator.generateLevel(nextWave)
+        val nextMultiplier = 1.0f + (nextWave - 1) * 0.25f
+
+        soundEngine.playWinFanfare()
+        _uiState.update {
+          it.copy(
+            comboBanner = "GELOMBANG $nextWave! +$bonusMoves Langkah",
+            statusNotice = "Skor x${String.format("%.2f", nextMultiplier)}",
+          )
+        }
+        delay(1000)
+
+        internalBoard = engine.createInitialBoard(nextConfig)
+        val jellies = engine.countRemainingJellies(internalBoard)
+        _visualCues.tryEmit(BoardVisualCue.Reset)
+        val nextStatus = if (pendingPause) GameStatus.PAUSED else GameStatus.IDLE
+        pendingPause = false
+        _uiState.update {
+          it.copy(
+            levelConfig = nextConfig,
+            infinityWave = nextWave,
+            infinityMultiplier = nextMultiplier,
+            board = snapshotBoard(),
+            waveScore = 0,
+            movesLeft = newMoves,
+            jelliesRemaining = jellies,
+            totalJellies = jellies,
+            comboBanner = null,
+            statusNotice = null,
+            targetBannerShown = false,
+            status = nextStatus,
+          )
+        }
+        repository.recordInfinityResult(nextWave, state.score)
+        if (nextStatus == GameStatus.IDLE) scheduleAutoHint()
+        return
+      }
+    } else {
+      // Standard Progressive Level:
+      // - Jelly level wins when all jellies are cleared.
+      // - Score level lets player keep playing with remaining moves to chase 3 stars,
+      //   only ending early if 3-star target is reached, OR finishing once movesLeft == 0.
+      val winEarly = when (config.objective) {
+        is LevelObjective.ClearJelly -> state.jelliesRemaining == 0
+        is LevelObjective.Score -> state.score >= config.starThresholds.third
+      }
+
+      val passAtZeroMoves = when (val obj = config.objective) {
+        is LevelObjective.ClearJelly -> state.jelliesRemaining == 0
+        is LevelObjective.Score -> state.score >= obj.targetScore
+      }
+
+      if (winEarly || (state.movesLeft <= 0 && passAtZeroMoves)) {
+        pendingPause = false
+        val bonusPerMove = if (config.objective is LevelObjective.ClearJelly) 250 else 120
+        val moveBonus = state.movesLeft * bonusPerMove
+        val finalScore = state.score + moveBonus
+        val stars = calculateStars(finalScore, config.starThresholds).coerceAtLeast(1)
+        soundEngine.playWinFanfare()
+        repository.recordLevelWin(config.levelNumber, finalScore, stars)
+        _uiState.update {
+          it.copy(
+            score = finalScore,
+            earnedStars = stars,
+            comboBanner = if (moveBonus > 0) "SUGAR CRUSH! +$moveBonus" else "MANIS SEKALI!",
+            status = GameStatus.WON,
+          )
+        }
+        return
+      }
+
+      // Show encouraging non-blocking notice the first time 1-star minimum is passed while moves remain
+      if (config.objective is LevelObjective.Score &&
+        state.score >= config.objective.targetScore &&
+        !state.targetBannerShown &&
+        state.movesLeft > 0
+      ) {
+        _uiState.update {
+          it.copy(
+            targetBannerShown = true,
+            statusNotice = "Target 1★ tercapai! Kejar 3★ dengan sisa langkah!",
+          )
+        }
+      }
     }
 
-    // Check Infinity Marathon wave advancement
-    if (state.isInfinityMarathon && objectiveMet) {
-      val nextWave = state.infinityWave + 1
-      val bonusMoves = 8
-      val newMoves = (state.movesLeft + bonusMoves).coerceAtMost(35)
-      val nextConfig = InfinityLevelGenerator.generateLevel(nextWave)
-      val nextMultiplier = 1.0f + (nextWave - 1) * 0.25f
-
-      soundEngine.playWinFanfare()
-      _uiState.update {
-        it.copy(
-          comboBanner = "GELOMBANG $nextWave! +$bonusMoves Langkah",
-          statusNotice = "Skor x${String.format("%.2f", nextMultiplier)}",
-        )
-      }
-      delay(1000)
-
-      internalBoard = engine.createInitialBoard(nextConfig)
-      val jellies = engine.countRemainingJellies(internalBoard)
-      _visualCues.tryEmit(BoardVisualCue.Reset)
-      _uiState.update {
-        it.copy(
-          levelConfig = nextConfig,
-          infinityWave = nextWave,
-          infinityMultiplier = nextMultiplier,
-          board = snapshotBoard(),
-          movesLeft = newMoves,
-          jelliesRemaining = jellies,
-          totalJellies = jellies,
-          comboBanner = null,
-          statusNotice = null,
-          status = GameStatus.IDLE,
-        )
-      }
-      repository.recordInfinityResult(nextWave, state.score)
-      scheduleAutoHint()
-      return
-    }
-
-    // Standard Progressive Level Win
-    if (!state.isInfinityMarathon && objectiveMet) {
-      val moveBonus = state.movesLeft * 120
-      val finalScore = state.score + moveBonus
-      val stars = calculateStars(finalScore, config.starThresholds).coerceAtLeast(1)
-      soundEngine.playWinFanfare()
-      repository.recordLevelWin(config.levelNumber, finalScore, stars)
-      _uiState.update {
-        it.copy(
-          score = finalScore,
-          earnedStars = stars,
-          comboBanner = if (moveBonus > 0) "SUGAR CRUSH! +$moveBonus" else "MANIS SEKALI!",
-          status = GameStatus.WON,
-        )
-      }
-      return
-    }
-
-    // Out of moves -> Lost
+    // Out of moves -> Lost (objective not met)
     if (state.movesLeft <= 0) {
+      pendingPause = false
       soundEngine.playFail()
       if (state.isInfinityMarathon) {
         repository.recordInfinityResult(state.infinityWave, state.score)
@@ -570,8 +621,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
       }
     }
 
-    _uiState.update { it.copy(status = GameStatus.IDLE, comboBanner = null) }
-    scheduleAutoHint()
+    val nextStatus = if (pendingPause) GameStatus.PAUSED else GameStatus.IDLE
+    pendingPause = false
+    _uiState.update { it.copy(status = nextStatus, comboBanner = null) }
+    if (nextStatus == GameStatus.IDLE) scheduleAutoHint()
   }
 
   private fun scheduleAutoHint() {

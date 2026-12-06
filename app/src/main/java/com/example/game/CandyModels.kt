@@ -47,7 +47,7 @@ data class BoardCell(
 
 sealed interface LevelObjective {
   data class Score(val targetScore: Int) : LevelObjective
-  data class ClearJelly(val totalJellies: Int, val minScore: Int) : LevelObjective
+  data class ClearJelly(val totalJellies: Int) : LevelObjective
 }
 
 @Immutable

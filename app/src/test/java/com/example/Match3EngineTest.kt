@@ -119,6 +119,36 @@ class Match3EngineTest {
     assertNotNull(board[3][1].candy)
   }
 
+  @Test
+  fun matchFourWithIceDoesNotSpawnSpecialUnderIce() {
+    val engine = Match3Engine(Random(17))
+    val board = emptyBoard(6, 6, CandyFlavor.LEMON)
+
+    board[2][1] = board[2][1].copy(candy = CandyTile(10, CandyFlavor.BLUEBERRY), blocker = TileBlocker.ICE)
+    board[2][2] = board[2][2].copy(candy = CandyTile(11, CandyFlavor.BLUEBERRY))
+    board[2][3] = board[2][3].copy(candy = CandyTile(12, CandyFlavor.BLUEBERRY))
+    board[2][4] = board[2][4].copy(candy = CandyTile(13, CandyFlavor.BLUEBERRY))
+
+    val matches = engine.findMatches(board, preferredPositions = setOf(GridPos(2, 1)))
+    assertEquals(1, matches.size)
+    assertTrue(board[matches[0].spawnPos.row][matches[0].spawnPos.col].blocker != TileBlocker.ICE)
+    val res = engine.resolveMatches(board, matches)
+    assertEquals(1, res.spawnedSpecials.size)
+  }
+
+  @Test
+  fun allGeneratedLevelsHaveValidTargetsAndObjectives() {
+    for (lvl in 1..50) {
+      val cfg = InfinityLevelGenerator.generateLevel(lvl)
+      assertTrue(cfg.maxMoves >= 17)
+      assertTrue(cfg.targetScore >= 1200)
+      when (val obj = cfg.objective) {
+        is com.example.game.LevelObjective.Score -> assertEquals(cfg.targetScore, obj.targetScore)
+        is com.example.game.LevelObjective.ClearJelly -> assertTrue(obj.totalJellies > 0)
+      }
+    }
+  }
+
   private fun emptyBoard(rows: Int, cols: Int, fillerFlavor: CandyFlavor): Array<Array<BoardCell>> {
     var id = 1000L
     val flavors = CandyFlavor.entries

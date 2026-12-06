@@ -39,7 +39,6 @@ import androidx.compose.material.icons.rounded.AllInclusive
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material3.Button
@@ -143,32 +142,9 @@ fun HomeScreen(
           modifier = Modifier
             .widthIn(max = if (isWide) 920.dp else 520.dp)
             .fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
+          horizontalArrangement = Arrangement.End,
           verticalAlignment = Alignment.CenterVertically,
         ) {
-          Surface(
-            color = PlumCard.copy(alpha = 0.85f),
-            shape = RoundedCornerShape(50),
-            border = BorderStroke(1.dp, MintBurst.copy(alpha = 0.55f)),
-          ) {
-            Row(
-              modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
-              Icon(
-                imageVector = Icons.Rounded.Speed,
-                contentDescription = null,
-                tint = MintBurst,
-                modifier = Modifier.size(16.dp),
-              )
-              Spacer(Modifier.width(6.dp))
-              Text(
-                text = stringResource(R.string.offline_ready),
-                style = MaterialTheme.typography.labelMedium,
-                color = Color.White,
-              )
-            }
-          }
 
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             IconButton(

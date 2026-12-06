@@ -387,6 +387,7 @@ fun GameScreen(
         WinDialog(
           uiState = uiState,
           onNextLevel = onNextLevel,
+          onReplay = onRestart,
           onBackToMap = onNavigateToMap,
         )
       }
@@ -578,12 +579,34 @@ private fun HudStatusPanel(
   compact: Boolean,
 ) {
   val config = uiState.levelConfig
-  val star3Target = config.starThresholds.third.coerceAtLeast(1)
+  val displayedObjectiveScore = if (uiState.isInfinityMarathon) uiState.waveScore else uiState.score
+  val star1 = config.starThresholds.first.coerceAtLeast(1)
+  val star2 = config.starThresholds.second.coerceAtLeast(1)
+  val star3 = config.starThresholds.third.coerceAtLeast(1)
+
+  val objectiveFraction = when (val obj = config.objective) {
+    is LevelObjective.Score -> {
+      val denom = if (uiState.isInfinityMarathon) obj.targetScore.coerceAtLeast(1) else star3
+      (displayedObjectiveScore.toFloat() / denom.toFloat()).coerceIn(0f, 1f)
+    }
+    is LevelObjective.ClearJelly -> {
+      val total = uiState.totalJellies.coerceAtLeast(1)
+      ((total - uiState.jelliesRemaining).toFloat() / total.toFloat()).coerceIn(0f, 1f)
+    }
+  }
+
   val animatedFraction by animateFloatAsState(
-    targetValue = (uiState.score.toFloat() / star3Target.toFloat()).coerceIn(0f, 1f),
+    targetValue = objectiveFraction,
     animationSpec = spring(stiffness = Spring.StiffnessLow),
-    label = "scoreBar",
+    label = "objectiveBar",
   )
+
+  val activeStars = when {
+    displayedObjectiveScore >= star3 -> 3
+    displayedObjectiveScore >= star2 -> 2
+    displayedObjectiveScore >= star1 -> 1
+    else -> 0
+  }
 
   val lowMoves = uiState.movesLeft <= 5
   val metricStyle = if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineLarge
@@ -629,44 +652,73 @@ private fun HudStatusPanel(
               )
             }
             is LevelObjective.Score -> {
-              Text(
-                text = stringResource(R.string.target_label),
-                style = MaterialTheme.typography.labelSmall,
-                color = MintBurst,
-              )
-              Text(
-                text = formatCompactScore(obj.targetScore),
-                style = MaterialTheme.typography.headlineMedium,
-                color = Color.White,
-              )
+              if (uiState.isInfinityMarathon) {
+                Text(
+                  text = stringResource(R.string.target_label),
+                  style = MaterialTheme.typography.labelSmall,
+                  color = MintBurst,
+                )
+                Text(
+                  text = "${formatCompactScore(displayedObjectiveScore)} / ${formatCompactScore(obj.targetScore)}",
+                  style = MaterialTheme.typography.headlineMedium,
+                  color = if (displayedObjectiveScore >= obj.targetScore) MintBurst else Color.White,
+                )
+              } else {
+                val chasingThreeStar = displayedObjectiveScore >= star1
+                val goalValue = if (chasingThreeStar) star3 else star1
+                Text(
+                  text = if (chasingThreeStar) "Target ★ ✓ • Kejar 3★" else "Target (1★)",
+                  style = MaterialTheme.typography.labelSmall,
+                  color = if (chasingThreeStar) MintBurst else Color(0xFFD9C7F2),
+                )
+                Text(
+                  text = "${formatCompactScore(displayedObjectiveScore)} / ${formatCompactScore(goalValue)}",
+                  style = MaterialTheme.typography.headlineMedium,
+                  color = if (chasingThreeStar) MintBurst else Color.White,
+                )
+              }
             }
           }
         }
 
         Column(horizontalAlignment = Alignment.End) {
           Text(
-            text = if (uiState.isInfinityMarathon) "Skor (x${String.format("%.2f", uiState.infinityMultiplier)})" else stringResource(R.string.score_label),
+            text = if (uiState.isInfinityMarathon) "Total (x${String.format("%.2f", uiState.infinityMultiplier)})" else stringResource(R.string.score_label),
             style = MaterialTheme.typography.labelSmall,
             color = SunGold,
           )
-          Text(
-            text = formatCompactScore(uiState.score),
-            style = metricStyle,
-            color = SunGold,
-            modifier = Modifier.testTag("hud_score_text"),
-          )
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            if (!uiState.isInfinityMarathon) {
+              for (i in 1..3) {
+                Icon(
+                  imageVector = if (i <= activeStars) Icons.Rounded.Star else Icons.Rounded.StarOutline,
+                  contentDescription = null,
+                  tint = if (i <= activeStars) SunGold else Color.White.copy(alpha = 0.25f),
+                  modifier = Modifier.size(14.dp),
+                )
+              }
+              Spacer(Modifier.width(4.dp))
+            }
+            Text(
+              text = formatCompactScore(uiState.score),
+              style = metricStyle,
+              color = SunGold,
+              modifier = Modifier.testTag("hud_score_text"),
+            )
+          }
         }
       }
 
       Spacer(Modifier.height(if (compact) 6.dp else 8.dp))
 
-      Box(
+      BoxWithConstraints(
         modifier = Modifier
           .fillMaxWidth()
           .height(if (compact) 8.dp else 10.dp)
           .clip(RoundedCornerShape(5.dp))
           .background(PlumNight),
       ) {
+        val barWidth = maxWidth
         Box(
           modifier = Modifier
             .fillMaxWidth(animatedFraction)
@@ -676,6 +728,24 @@ private fun HudStatusPanel(
               Brush.horizontalGradient(listOf(BerryPink, SunGold, MintBurst)),
             ),
         )
+        if (!uiState.isInfinityMarathon && config.objective is LevelObjective.Score) {
+          val m1 = (star1.toFloat() / star3.toFloat()).coerceIn(0.05f, 0.95f)
+          val m2 = (star2.toFloat() / star3.toFloat()).coerceIn(0.05f, 0.95f)
+          Box(
+            modifier = Modifier
+              .padding(start = barWidth * m1)
+              .width(2.dp)
+              .fillMaxHeight()
+              .background(Color.White.copy(alpha = 0.85f)),
+          )
+          Box(
+            modifier = Modifier
+              .padding(start = barWidth * m2)
+              .width(2.dp)
+              .fillMaxHeight()
+              .background(Color.White.copy(alpha = 0.65f)),
+          )
+        }
       }
     }
   }
@@ -755,6 +825,7 @@ private fun BoosterButton(
 private fun WinDialog(
   uiState: GameUiState,
   onNextLevel: () -> Unit,
+  onReplay: () -> Unit,
   onBackToMap: () -> Unit,
 ) {
   Dialog(
@@ -809,6 +880,31 @@ private fun WinDialog(
             text = stringResource(R.string.next_level),
             style = MaterialTheme.typography.titleMedium,
           )
+        }
+        if (uiState.earnedStars < 3) {
+          Spacer(Modifier.height(10.dp))
+          OutlinedButton(
+            onClick = onReplay,
+            modifier = Modifier
+              .fillMaxWidth()
+              .height(48.dp)
+              .testTag("win_replay_button"),
+            shape = RoundedCornerShape(24.dp),
+            border = BorderStroke(1.dp, MintBurst),
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.Refresh,
+              contentDescription = null,
+              tint = MintBurst,
+              modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+              text = stringResource(R.string.restart_level),
+              color = MintBurst,
+              style = MaterialTheme.typography.labelLarge,
+            )
+          }
         }
         Spacer(Modifier.height(10.dp))
         OutlinedButton(

@@ -16,7 +16,7 @@ import kotlin.math.sin
  * Runs off the main thread so the 60 FPS Compose render loop stays uninterrupted.
  */
 class CandySoundEngine {
-  private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+  private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
   private val sampleRate = 22050
   @Volatile var enabled: Boolean = true
 

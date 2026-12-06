@@ -158,8 +158,8 @@ fun LevelMapScreen(
               .clickable {
                 coroutineScope.launch {
                   val targetChapter = (progress.highestUnlockedLevel - 1) / 10
-                  val approxIndex = progress.highestUnlockedLevel + targetChapter
-                  gridState.animateScrollToItem(approxIndex.coerceAtLeast(0))
+                  val exactIndex = progress.highestUnlockedLevel + targetChapter
+                  gridState.animateScrollToItem(exactIndex.coerceAtLeast(0))
                 }
               }
               .testTag("jump_current_level"),

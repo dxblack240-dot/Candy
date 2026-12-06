@@ -111,7 +111,7 @@ object InfinityLevelGenerator {
     val star3 = ((targetScore * 2.0f).roundToInt() / 100) * 100
 
     val objective = if (isJellyLevel && totalJellies > 0) {
-      LevelObjective.ClearJelly(totalJellies = totalJellies, minScore = (targetScore * 0.6f).roundToInt())
+      LevelObjective.ClearJelly(totalJellies = totalJellies)
     } else {
       LevelObjective.Score(targetScore = targetScore)
     }

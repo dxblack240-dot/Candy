@@ -328,8 +328,11 @@ class Match3Engine(
         else -> SpecialType.NONE
       }
 
-      val spawnPos = mergedCells.firstOrNull { it in preferredPositions }
-        ?: mergedCells.elementAt(mergedCells.size / 2)
+      val spawnPos = mergedCells.firstOrNull {
+        it in preferredPositions && board[it.row][it.col].blocker != TileBlocker.ICE
+      } ?: mergedCells.firstOrNull {
+        board[it.row][it.col].blocker != TileBlocker.ICE
+      } ?: mergedCells.elementAt(mergedCells.size / 2)
 
       groups.add(
         MatchGroup(
@@ -427,6 +430,12 @@ class Match3Engine(
     val candy = board[target.row][target.col].candy
       ?: return ClearStepResult(emptySet(), emptyList(), emptyMap(), 0, countRemainingJellies(board))
 
+    val targetFlavor = if (candy.special == SpecialType.COLOR_BOMB) {
+      findMostCommonFlavor(board) ?: candy.flavor
+    } else {
+      candy.flavor
+    }
+
     val cleared = mutableSetOf<GridPos>()
     val queue = ArrayDeque<Pair<GridPos, SpecialType>>()
     val triggers = mutableListOf(target to SpecialType.COLOR_BOMB)
@@ -434,7 +443,7 @@ class Match3Engine(
     for (r in board.indices) {
       for (c in board[r].indices) {
         val cell = board[r][c]
-        if (cell.active && cell.candy?.flavor == candy.flavor) {
+        if (cell.active && cell.candy?.flavor == targetFlavor) {
           val pos = GridPos(r, c)
           cleared.add(pos)
           if (cell.candy.special != SpecialType.NONE) {
