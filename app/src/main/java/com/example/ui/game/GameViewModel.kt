@@ -111,6 +111,11 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         soundEngine.enabled = summary.soundEnabled
       }
     }
+    // Pre-warm procedural level generator & engine off the main thread so entering a level has zero hitch
+    viewModelScope.launch(kotlinx.coroutines.Dispatchers.Default) {
+      val warmCfg = InfinityLevelGenerator.generateLevel(1)
+      engine.createInitialBoard(warmCfg)
+    }
   }
 
   fun startLevel(levelNumber: Int) {

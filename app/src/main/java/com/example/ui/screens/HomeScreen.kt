@@ -6,11 +6,8 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,25 +26,20 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AllInclusive
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Vibration
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -60,22 +52,24 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.game.ProgressSummary
+import com.example.ui.components.LiquidGlassCard
+import com.example.ui.components.LiquidGlassIconButton
+import com.example.ui.components.SpringBoardTitleIcon
+import com.example.ui.components.liquidGlass
 import com.example.ui.theme.BerryPink
 import com.example.ui.theme.BerryPinkDark
 import com.example.ui.theme.CandyPalette
 import com.example.ui.theme.MintBurst
-import com.example.ui.theme.PlumCard
-import com.example.ui.theme.PlumNight
+import com.example.ui.theme.MintBurstDark
 import com.example.ui.theme.SunGold
 
 @Composable
@@ -89,8 +83,8 @@ fun HomeScreen(
 ) {
   val infiniteTransition = rememberInfiniteTransition(label = "heroFloat")
   val floatY by infiniteTransition.animateFloat(
-    initialValue = -6f,
-    targetValue = 6f,
+    initialValue = -5f,
+    targetValue = 5f,
     animationSpec = infiniteRepeatable(
       animation = tween(1800, easing = FastOutSlowInEasing),
       repeatMode = RepeatMode.Reverse,
@@ -98,129 +92,70 @@ fun HomeScreen(
     label = "floatOffset",
   )
 
-  Box(modifier = Modifier.fillMaxSize()) {
-    Image(
-      painter = painterResource(id = R.drawable.img_candy_backdrop_1796536971762),
-      contentDescription = null,
-      contentScale = ContentScale.Crop,
-      modifier = Modifier.fillMaxSize(),
-    )
+  BoxWithConstraints(
+    modifier = Modifier
+      .fillMaxSize()
+      .statusBarsPadding()
+      .navigationBarsPadding(),
+  ) {
+    val isWide = maxWidth >= 680.dp
+    val isCompactHeight = maxHeight < 660.dp
+    val heroSize = if (isCompactHeight) 96.dp else 118.dp
 
-    Box(
+    Column(
       modifier = Modifier
         .fillMaxSize()
-        .background(
-          Brush.verticalGradient(
-            colors = listOf(
-              PlumNight.copy(alpha = 0.72f),
-              PlumNight.copy(alpha = 0.52f),
-              PlumNight.copy(alpha = 0.88f),
-            ),
-          ),
-        ),
-    )
-
-    BoxWithConstraints(
-      modifier = Modifier
-        .fillMaxSize()
-        .statusBarsPadding()
-        .navigationBarsPadding(),
+        .verticalScroll(rememberScrollState())
+        .padding(horizontal = 20.dp, vertical = 14.dp),
+      horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-      val isWide = maxWidth >= 680.dp
-      val isCompactHeight = maxHeight < 660.dp
-      val heroSize = if (isCompactHeight) 96.dp else 120.dp
-
-      Column(
+      // Top Bar (Liquid Glass controls)
+      Row(
         modifier = Modifier
-          .fillMaxSize()
-          .verticalScroll(rememberScrollState())
-          .padding(horizontal = 20.dp, vertical = 14.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+          .widthIn(max = if (isWide) 920.dp else 520.dp)
+          .fillMaxWidth(),
+        horizontalArrangement = Arrangement.End,
+        verticalAlignment = Alignment.CenterVertically,
       ) {
-        // Top Bar
-        Row(
-          modifier = Modifier
-            .widthIn(max = if (isWide) 920.dp else 520.dp)
-            .fillMaxWidth(),
-          horizontalArrangement = Arrangement.End,
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+          LiquidGlassIconButton(
+            onClick = onToggleSound,
+            accentRimColor = if (progress.soundEnabled) SunGold else Color.White.copy(alpha = 0.4f),
+            modifier = Modifier.testTag("home_sound_toggle"),
+          ) {
+            Icon(
+              imageVector = if (progress.soundEnabled) Icons.AutoMirrored.Rounded.VolumeUp else Icons.AutoMirrored.Rounded.VolumeOff,
+              contentDescription = stringResource(if (progress.soundEnabled) R.string.sound_on else R.string.sound_off),
+              tint = if (progress.soundEnabled) SunGold else Color.White.copy(alpha = 0.55f),
+            )
+          }
 
-          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            IconButton(
-              onClick = onToggleSound,
-              modifier = Modifier
-                .size(48.dp)
-                .clip(CircleShape)
-                .background(PlumCard.copy(alpha = 0.85f))
-                .testTag("home_sound_toggle"),
-            ) {
-              Icon(
-                imageVector = if (progress.soundEnabled) Icons.AutoMirrored.Rounded.VolumeUp else Icons.AutoMirrored.Rounded.VolumeOff,
-                contentDescription = stringResource(if (progress.soundEnabled) R.string.sound_on else R.string.sound_off),
-                tint = if (progress.soundEnabled) SunGold else Color.White.copy(alpha = 0.5f),
-              )
-            }
-
-            IconButton(
-              onClick = onToggleHaptics,
-              modifier = Modifier
-                .size(48.dp)
-                .clip(CircleShape)
-                .background(PlumCard.copy(alpha = 0.85f))
-                .testTag("home_haptics_toggle"),
-            ) {
-              Icon(
-                imageVector = Icons.Rounded.Vibration,
-                contentDescription = stringResource(if (progress.hapticsEnabled) R.string.haptics_on else R.string.haptics_off),
-                tint = if (progress.hapticsEnabled) MintBurst else Color.White.copy(alpha = 0.5f),
-              )
-            }
+          LiquidGlassIconButton(
+            onClick = onToggleHaptics,
+            accentRimColor = if (progress.hapticsEnabled) MintBurst else Color.White.copy(alpha = 0.4f),
+            modifier = Modifier.testTag("home_haptics_toggle"),
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.Vibration,
+              contentDescription = stringResource(if (progress.hapticsEnabled) R.string.haptics_on else R.string.haptics_off),
+              tint = if (progress.hapticsEnabled) MintBurst else Color.White.copy(alpha = 0.55f),
+            )
           }
         }
+      }
 
-        Spacer(Modifier.height(if (isCompactHeight) 14.dp else 24.dp))
+      Spacer(Modifier.height(if (isCompactHeight) 10.dp else 20.dp))
 
-        if (isWide) {
-          // Adaptive Two-Column Hero & Actions for Tablets / Foldables / Landscape
-          Row(
-            modifier = Modifier
-              .widthIn(max = 920.dp)
-              .fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(28.dp),
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            Column(
-              modifier = Modifier.weight(1f),
-              horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-              HomeHeroBlock(
-                heroSize = heroSize,
-                floatY = floatY,
-                compact = isCompactHeight,
-              )
-              Spacer(Modifier.height(18.dp))
-              HomeStatsRow(progress = progress)
-            }
-
-            Column(
-              modifier = Modifier.weight(1f),
-              horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-              HomeActionsBlock(
-                progress = progress,
-                onPlayCurrentLevel = onPlayCurrentLevel,
-                onPlayInfinity = onPlayInfinity,
-                onOpenLevelMap = onOpenLevelMap,
-              )
-            }
-          }
-        } else {
-          // Adaptive Single-Column for Portrait Phones
+      if (isWide) {
+        Row(
+          modifier = Modifier
+            .widthIn(max = 920.dp)
+            .fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(28.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
           Column(
-            modifier = Modifier
-              .widthIn(max = 520.dp)
-              .fillMaxWidth(),
+            modifier = Modifier.weight(1f),
             horizontalAlignment = Alignment.CenterHorizontally,
           ) {
             HomeHeroBlock(
@@ -228,9 +163,14 @@ fun HomeScreen(
               floatY = floatY,
               compact = isCompactHeight,
             )
-            Spacer(Modifier.height(if (isCompactHeight) 14.dp else 22.dp))
+            Spacer(Modifier.height(18.dp))
             HomeStatsRow(progress = progress)
-            Spacer(Modifier.height(if (isCompactHeight) 16.dp else 24.dp))
+          }
+
+          Column(
+            modifier = Modifier.weight(1f),
+            horizontalAlignment = Alignment.CenterHorizontally,
+          ) {
             HomeActionsBlock(
               progress = progress,
               onPlayCurrentLevel = onPlayCurrentLevel,
@@ -239,40 +179,95 @@ fun HomeScreen(
             )
           }
         }
-
-        Spacer(Modifier.height(16.dp))
+      } else {
+        Column(
+          modifier = Modifier
+            .widthIn(max = 520.dp)
+            .fillMaxWidth(),
+          horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+          HomeHeroBlock(
+            heroSize = heroSize,
+            floatY = floatY,
+            compact = isCompactHeight,
+          )
+          Spacer(Modifier.height(if (isCompactHeight) 14.dp else 20.dp))
+          HomeStatsRow(progress = progress)
+          Spacer(Modifier.height(if (isCompactHeight) 14.dp else 22.dp))
+          HomeActionsBlock(
+            progress = progress,
+            onPlayCurrentLevel = onPlayCurrentLevel,
+            onPlayInfinity = onPlayInfinity,
+            onOpenLevelMap = onOpenLevelMap,
+          )
+        }
       }
+
+      Spacer(Modifier.height(16.dp))
     }
   }
 }
 
 @Composable
 private fun HomeHeroBlock(
-  heroSize: androidx.compose.ui.unit.Dp,
+  heroSize: Dp,
   floatY: Float,
   compact: Boolean,
 ) {
-  Box(
-    modifier = Modifier
-      .size(heroSize)
-      .offset(y = floatY.dp),
-    contentAlignment = Alignment.Center,
+  // SpringBoard squircle hero emblem backdrop
+  SpringBoardTitleIcon(
+    size = heroSize,
+    topColor = Color(0xFFFF4B91),
+    bottomColor = Color(0xFF6E11B0),
+    accentColor = SunGold,
+    modifier = Modifier.offset(y = floatY.dp),
   ) {
-    HeroCandyEmblem(modifier = Modifier.fillMaxSize())
+    HeroCandyEmblem(modifier = Modifier.fillMaxSize().padding(10.dp))
   }
-  Spacer(Modifier.height(6.dp))
-  Text(
-    text = stringResource(R.string.app_name),
-    style = MaterialTheme.typography.displayLarge.copy(fontSize = if (compact) 40.sp else 48.sp),
-    color = Color.White,
-    textAlign = TextAlign.Center,
-  )
-  Text(
-    text = stringResource(R.string.home_subtitle),
-    style = MaterialTheme.typography.bodyLarge,
-    color = Color(0xFFEBD6FF),
-    textAlign = TextAlign.Center,
-  )
+
+  Spacer(Modifier.height(12.dp))
+
+  // Liquid Glass Title Pill + SpringBoard Icon Backdrop
+  LiquidGlassCard(
+    cornerRadius = 26.dp,
+    tintColor = Color(0xFF471C7A),
+    tintAlpha = 0.42f,
+    accentRimColor = BerryPink,
+    elevation = 12.dp,
+  ) {
+    Column(
+      modifier = Modifier.padding(horizontal = 18.dp, vertical = if (compact) 10.dp else 14.dp),
+      horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+      ) {
+        SpringBoardTitleIcon(
+          icon = Icons.Rounded.AutoAwesome,
+          contentDescription = null,
+          size = if (compact) 36.dp else 42.dp,
+          topColor = SunGold,
+          bottomColor = CandyPalette.TangerineShadow,
+          accentColor = Color.White,
+        )
+        Spacer(Modifier.width(10.dp))
+        Text(
+          text = stringResource(R.string.app_name),
+          style = MaterialTheme.typography.displayLarge.copy(fontSize = if (compact) 34.sp else 42.sp),
+          color = Color.White,
+          textAlign = TextAlign.Center,
+        )
+      }
+      Spacer(Modifier.height(4.dp))
+      Text(
+        text = stringResource(R.string.home_subtitle),
+        style = MaterialTheme.typography.bodyMedium,
+        color = Color(0xFFEBD6FF),
+        textAlign = TextAlign.Center,
+      )
+    }
+  }
 }
 
 @Composable
@@ -283,21 +278,24 @@ private fun HomeStatsRow(progress: ProgressSummary) {
   ) {
     HomeStatCard(
       icon = Icons.Rounded.Star,
-      iconTint = SunGold,
+      topColor = SunGold,
+      bottomColor = Color(0xFFB36B00),
       label = stringResource(R.string.total_stars),
       value = progress.totalStars.toString(),
       modifier = Modifier.weight(1f),
     )
     HomeStatCard(
       icon = Icons.Rounded.AllInclusive,
-      iconTint = MintBurst,
+      topColor = MintBurst,
+      bottomColor = MintBurstDark,
       label = stringResource(R.string.highest_level),
       value = "Lv.${progress.highestUnlockedLevel}",
       modifier = Modifier.weight(1f),
     )
     HomeStatCard(
       icon = Icons.Rounded.EmojiEvents,
-      iconTint = Color(0xFFFF88B8),
+      topColor = Color(0xFFFF5C9E),
+      bottomColor = BerryPinkDark,
       label = stringResource(R.string.best_score),
       value = formatCompactScore(progress.bestScore),
       modifier = Modifier.weight(1f),
@@ -312,63 +310,70 @@ private fun HomeActionsBlock(
   onPlayInfinity: () -> Unit,
   onOpenLevelMap: () -> Unit,
 ) {
-  Button(
-    onClick = { onPlayCurrentLevel(progress.highestUnlockedLevel) },
+  val playShape = RoundedCornerShape(30.dp)
+  Box(
     modifier = Modifier
       .fillMaxWidth()
-      .height(60.dp)
-      .shadow(14.dp, RoundedCornerShape(30.dp), spotColor = BerryPink)
+      .height(62.dp)
+      .shadow(14.dp, playShape, spotColor = BerryPink)
+      .clip(playShape)
+      .background(
+        Brush.horizontalGradient(listOf(BerryPink, Color(0xFFFF5C9E), BerryPinkDark)),
+      )
+      .liquidGlass(
+        cornerRadius = 30.dp,
+        tintColor = BerryPink,
+        tintAlpha = 0.25f,
+        accentRimColor = SunGold,
+        borderWidth = 1.5.dp,
+      )
+      .clickable { onPlayCurrentLevel(progress.highestUnlockedLevel) }
       .testTag("play_level_button"),
-    shape = RoundedCornerShape(30.dp),
-    colors = ButtonDefaults.buttonColors(containerColor = BerryPink),
+    contentAlignment = Alignment.Center,
   ) {
-    Icon(
-      imageVector = Icons.Rounded.PlayArrow,
-      contentDescription = null,
-      modifier = Modifier.size(28.dp),
-    )
-    Spacer(Modifier.width(8.dp))
-    Text(
-      text = stringResource(R.string.play_current_level, progress.highestUnlockedLevel),
-      style = MaterialTheme.typography.titleLarge,
-      fontWeight = FontWeight.Bold,
-    )
+    Row(verticalAlignment = Alignment.CenterVertically) {
+      Icon(
+        imageVector = Icons.Rounded.PlayArrow,
+        contentDescription = null,
+        tint = Color.White,
+        modifier = Modifier.size(30.dp),
+      )
+      Spacer(Modifier.width(8.dp))
+      Text(
+        text = stringResource(R.string.play_current_level, progress.highestUnlockedLevel),
+        style = MaterialTheme.typography.titleLarge,
+        fontWeight = FontWeight.Bold,
+        color = Color.White,
+      )
+    }
   }
 
   Spacer(Modifier.height(14.dp))
 
-  Surface(
+  LiquidGlassCard(
+    cornerRadius = 24.dp,
+    tintColor = Color(0xFF331861),
+    tintAlpha = 0.48f,
+    accentRimColor = MintBurst,
+    borderWidth = 1.6.dp,
+    elevation = 12.dp,
+    onClick = onPlayInfinity,
     modifier = Modifier
       .fillMaxWidth()
-      .clip(RoundedCornerShape(24.dp))
-      .border(
-        width = 1.8.dp,
-        brush = Brush.linearGradient(listOf(MintBurst, SunGold, BerryPink)),
-        shape = RoundedCornerShape(24.dp),
-      )
-      .clickable(onClick = onPlayInfinity)
       .testTag("play_infinity_button"),
-    color = PlumCard.copy(alpha = 0.90f),
-    shape = RoundedCornerShape(24.dp),
   ) {
     Row(
-      modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
+      modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      Box(
-        modifier = Modifier
-          .size(52.dp)
-          .clip(RoundedCornerShape(16.dp))
-          .background(Brush.linearGradient(listOf(MintBurst, Color(0xFF0099FF)))),
-        contentAlignment = Alignment.Center,
-      ) {
-        Icon(
-          imageVector = Icons.Rounded.AllInclusive,
-          contentDescription = null,
-          tint = Color.White,
-          modifier = Modifier.size(30.dp),
-        )
-      }
+      SpringBoardTitleIcon(
+        icon = Icons.Rounded.AllInclusive,
+        contentDescription = null,
+        size = 52.dp,
+        topColor = MintBurst,
+        bottomColor = Color(0xFF0077CC),
+        accentColor = Color.White,
+      )
       Spacer(Modifier.width(14.dp))
       Column(modifier = Modifier.weight(1f)) {
         Text(
@@ -394,57 +399,72 @@ private fun HomeActionsBlock(
 
   Spacer(Modifier.height(14.dp))
 
-  OutlinedButton(
+  LiquidGlassCard(
+    cornerRadius = 27.dp,
+    tintColor = Color(0xFF2B134D),
+    tintAlpha = 0.42f,
+    accentRimColor = Color.White.copy(alpha = 0.7f),
+    borderWidth = 1.3.dp,
+    elevation = 6.dp,
     onClick = onOpenLevelMap,
     modifier = Modifier
       .fillMaxWidth()
       .height(54.dp)
       .testTag("level_map_button"),
-    shape = RoundedCornerShape(27.dp),
-    border = BorderStroke(1.5.dp, Color.White.copy(alpha = 0.45f)),
-    colors = ButtonDefaults.outlinedButtonColors(
-      containerColor = PlumNight.copy(alpha = 0.45f),
-      contentColor = Color.White,
-    ),
   ) {
-    Icon(
-      imageVector = Icons.Rounded.GridView,
-      contentDescription = null,
-      modifier = Modifier.size(20.dp),
-    )
-    Spacer(Modifier.width(8.dp))
-    Text(
-      text = "${stringResource(R.string.select_level)} (∞)",
-      style = MaterialTheme.typography.titleMedium,
-    )
+    Row(
+      modifier = Modifier.fillMaxSize(),
+      horizontalArrangement = Arrangement.Center,
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Icon(
+        imageVector = Icons.Rounded.GridView,
+        contentDescription = null,
+        tint = Color.White,
+        modifier = Modifier.size(20.dp),
+      )
+      Spacer(Modifier.width(8.dp))
+      Text(
+        text = "${stringResource(R.string.select_level)} (∞)",
+        style = MaterialTheme.typography.titleMedium,
+        color = Color.White,
+      )
+    }
   }
 }
 
 @Composable
 private fun HomeStatCard(
   icon: ImageVector,
-  iconTint: Color,
+  topColor: Color,
+  bottomColor: Color,
   label: String,
   value: String,
   modifier: Modifier = Modifier,
 ) {
-  Surface(
+  LiquidGlassCard(
     modifier = modifier,
-    color = PlumCard.copy(alpha = 0.85f),
-    shape = RoundedCornerShape(20.dp),
-    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+    cornerRadius = 22.dp,
+    tintColor = Color(0xFF3E1C6D),
+    tintAlpha = 0.44f,
+    accentRimColor = topColor,
+    elevation = 8.dp,
   ) {
     Column(
-      modifier = Modifier.padding(vertical = 12.dp, horizontal = 8.dp),
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(vertical = 12.dp, horizontal = 8.dp),
       horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-      Icon(
-        imageVector = icon,
+      SpringBoardTitleIcon(
+        icon = icon,
         contentDescription = null,
-        tint = iconTint,
-        modifier = Modifier.size(22.dp),
+        size = 34.dp,
+        topColor = topColor,
+        bottomColor = bottomColor,
+        accentColor = Color.White,
       )
-      Spacer(Modifier.height(4.dp))
+      Spacer(Modifier.height(6.dp))
       Text(
         text = value,
         style = MaterialTheme.typography.titleLarge,
@@ -453,7 +473,7 @@ private fun HomeStatCard(
       Text(
         text = label,
         style = MaterialTheme.typography.labelSmall,
-        color = Color(0xFFD5BFEF),
+        color = Color(0xFFE0CCF7),
         textAlign = TextAlign.Center,
         maxLines = 1,
       )

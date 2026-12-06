@@ -26,16 +26,20 @@ jobs:
       - name: Beri izin eksekusi gradlew
         run: chmod +x ./gradlew
 
-      # debug.keystore ada di .gitignore, jadi dibuat otomatis di sini
-      - name: Generate debug.keystore
+      # Gunakan debug.keystore.base64 agar signing key konsisten di setiap build (bisa langsung update tanpa uninstall)
+      - name: Setup debug.keystore
         run: |
-          keytool -genkeypair -v \
-            -keystore debug.keystore \
-            -storepass android \
-            -alias androiddebugkey \
-            -keypass android \
-            -keyalg RSA -keysize 2048 -validity 10000 \
-            -dname "CN=Android Debug,O=Android,C=US"
+          if [ -f debug.keystore.base64 ]; then
+            base64 -d debug.keystore.base64 > debug.keystore
+          else
+            keytool -genkeypair -v \
+              -keystore debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
 
       - name: Buat .env dari .env.example
         run: cp .env.example .env

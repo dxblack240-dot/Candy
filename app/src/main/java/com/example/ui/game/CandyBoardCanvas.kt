@@ -1,8 +1,6 @@
 package com.example.ui.game
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
@@ -20,7 +18,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -30,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import com.example.game.BoardCell
 import com.example.game.GridPos
 import com.example.game.SwapMove
+import com.example.ui.components.liquidGlass
 import com.example.ui.theme.CandyPalette
 import kotlinx.coroutines.flow.SharedFlow
 import kotlin.math.abs
@@ -81,27 +79,19 @@ fun CandyBoardCanvas(
   val latestOnTap by rememberUpdatedState(onCellTap)
   val latestOnSwipe by rememberUpdatedState(onSwipeSwap)
 
-  val boardShape = RoundedCornerShape(24.dp)
+  val boardShape = RoundedCornerShape(26.dp)
 
   Box(
     modifier = modifier
       .aspectRatio(1f)
-      .shadow(16.dp, boardShape, spotColor = Color(0xAA000000))
+      .shadow(18.dp, boardShape, spotColor = Color(0x88000000))
       .clip(boardShape)
-      .background(
-        Brush.verticalGradient(
-          colors = listOf(
-            CandyPalette.BoardFrameOuter.copy(alpha = 0.92f),
-            CandyPalette.BoardFrameInner.copy(alpha = 0.96f),
-          ),
-        ),
-      )
-      .border(
-        width = 2.5.dp,
-        brush = Brush.linearGradient(
-          colors = listOf(Color(0x99FFFFFF), Color(0x44FF75A8), Color(0x8800D09C)),
-        ),
-        shape = boardShape,
+      .liquidGlass(
+        cornerRadius = 26.dp,
+        tintColor = CandyPalette.BoardFrameOuter,
+        tintAlpha = 0.54f,
+        accentRimColor = Color(0xFF00D09C),
+        borderWidth = 2.dp,
       )
       .padding(6.dp)
       .testTag("candy_board_canvas"),

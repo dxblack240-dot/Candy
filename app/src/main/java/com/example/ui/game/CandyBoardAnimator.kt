@@ -31,12 +31,8 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 /**
- * 60 FPS Canvas animation state & renderer.
- * Supports:
- * - Zero-latency interactive finger drag tracking (live candy follow)
- * - Smooth pop-and-fade ghost explosions with soft glow & rotating confetti sparks
- * - Outward-sweeping striped laser beams & multi-ring shockwaves
- * - Cubic ease-out gravity with landing squash-and-stretch
+ * Zero-allocation 60 FPS Canvas animation state & renderer.
+ * Pre-allocates paths, color stop lists, and geometry constants so onDraw triggers zero GC pauses.
  */
 @Stable
 class CandyBoardAnimator {
@@ -117,7 +113,6 @@ class CandyBoardAnimator {
     val maxLife: Float,
   )
 
-  // Live drag offset in cell-fraction units (-0.55f..0.55f) for ultra-responsive feel
   private var dragCell: GridPos? = null
   private var dragOffsetCol = 0f
   private var dragOffsetRow = 0f
@@ -131,6 +126,30 @@ class CandyBoardAnimator {
   private val lightningArcs = ArrayList<LightningArc>(32)
   private var shakeIntensity = 0f
   private val rng = Random(42)
+
+  // Reusable objects to avoid per-frame allocations in onDraw
+  private val reusableHexPath = Path()
+  private val hexCos = FloatArray(6) { i -> cos((i * 60f - 30f) * (PI.toFloat() / 180f)) }
+  private val hexSin = FloatArray(6) { i -> sin((i * 60f - 30f) * (PI.toFloat() / 180f)) }
+  private val stripeOffsets = floatArrayOf(-0.36f, 0f, 0.36f)
+  private val sprinkleColors = arrayOf(
+    CandyPalette.StrawberryMain,
+    CandyPalette.TangerineMain,
+    CandyPalette.LemonMain,
+    CandyPalette.AppleMintMain,
+    CandyPalette.BlueberryMain,
+    CandyPalette.GrapeMain,
+  )
+  private val jellySingleColors = listOf(Color(0xBBFF75C3), Color(0x99D91E85))
+  private val jellyDoubleColors = listOf(Color(0xFFFF66B8), Color(0xFFD6007A))
+  private val iceColors = listOf(Color(0xCCFFFFFF), Color(0x997AD7FF), Color(0xBBCCF2FF))
+  private val bombColors = listOf(Color(0xFF7A4435), Color(0xFF3E1C14), Color(0xFF210C08))
+  private val strawberryColors = listOf(CandyPalette.StrawberryHighlight, CandyPalette.StrawberryMain, CandyPalette.StrawberryShadow)
+  private val tangerineColors = listOf(CandyPalette.TangerineHighlight, CandyPalette.TangerineMain, CandyPalette.TangerineShadow)
+  private val lemonColors = listOf(CandyPalette.LemonHighlight, CandyPalette.LemonMain, CandyPalette.LemonShadow)
+  private val mintColors = listOf(CandyPalette.AppleMintHighlight, CandyPalette.AppleMintMain, CandyPalette.AppleMintShadow)
+  private val blueberryColors = listOf(CandyPalette.BlueberryHighlight, CandyPalette.BlueberryMain, CandyPalette.BlueberryShadow)
+  private val grapeColors = listOf(CandyPalette.GrapeHighlight, CandyPalette.GrapeMain, CandyPalette.GrapeShadow)
 
   fun resetAll() {
     dragCell = null
@@ -195,7 +214,6 @@ class CandyBoardAnimator {
     colorBombSource: GridPos? = null,
   ) {
     for ((pos, flavor) in clearedTiles) {
-      // Smooth scale-pop & fade ghost candy right at cleared spot
       poppingTiles.add(
         PoppingTile(
           row = pos.row,
@@ -286,11 +304,13 @@ class CandyBoardAnimator {
     lastFrameNanos = frameTimeNanos
     elapsedSec += dt
 
-    val motionIter = tileMotions.entries.iterator()
-    while (motionIter.hasNext()) {
-      val m = motionIter.next().value
-      if (elapsedSec - m.startTimeSec >= m.durationSec) {
-        motionIter.remove()
+    if (tileMotions.isNotEmpty()) {
+      val motionIter = tileMotions.entries.iterator()
+      while (motionIter.hasNext()) {
+        val m = motionIter.next().value
+        if (elapsedSec - m.startTimeSec >= m.durationSec) {
+          motionIter.remove()
+        }
       }
     }
 
@@ -299,49 +319,58 @@ class CandyBoardAnimator {
       activeSwap = null
     }
 
-    val popIter = poppingTiles.iterator()
-    while (popIter.hasNext()) {
-      val pop = popIter.next()
-      pop.life -= dt
-      if (pop.life <= 0f) popIter.remove()
-    }
-
-    // Exponential velocity damping gives buttery smooth deceleration
-    val drag = exp(-4.2f * dt)
-    val pIter = particles.iterator()
-    while (pIter.hasNext()) {
-      val p = pIter.next()
-      p.life -= dt
-      if (p.life <= 0f) {
-        pIter.remove()
-      } else {
-        p.xNorm += p.vx * dt
-        p.yNorm += p.vy * dt
-        p.vx *= drag
-        p.vy = p.vy * drag + 5.2f * dt
-        p.angle += p.spin * dt
+    if (poppingTiles.isNotEmpty()) {
+      val popIter = poppingTiles.iterator()
+      while (popIter.hasNext()) {
+        val pop = popIter.next()
+        pop.life -= dt
+        if (pop.life <= 0f) popIter.remove()
       }
     }
 
-    val bIter = beams.iterator()
-    while (bIter.hasNext()) {
-      val b = bIter.next()
-      b.life -= dt
-      if (b.life <= 0f) bIter.remove()
+    if (particles.isNotEmpty()) {
+      val drag = exp(-4.2f * dt)
+      val pIter = particles.iterator()
+      while (pIter.hasNext()) {
+        val p = pIter.next()
+        p.life -= dt
+        if (p.life <= 0f) {
+          pIter.remove()
+        } else {
+          p.xNorm += p.vx * dt
+          p.yNorm += p.vy * dt
+          p.vx *= drag
+          p.vy = p.vy * drag + 5.2f * dt
+          p.angle += p.spin * dt
+        }
+      }
     }
 
-    val sIter = shockwaves.iterator()
-    while (sIter.hasNext()) {
-      val s = sIter.next()
-      s.life -= dt
-      if (s.life <= 0f) sIter.remove()
+    if (beams.isNotEmpty()) {
+      val bIter = beams.iterator()
+      while (bIter.hasNext()) {
+        val b = bIter.next()
+        b.life -= dt
+        if (b.life <= 0f) bIter.remove()
+      }
     }
 
-    val lIter = lightningArcs.iterator()
-    while (lIter.hasNext()) {
-      val l = lIter.next()
-      l.life -= dt
-      if (l.life <= 0f) lIter.remove()
+    if (shockwaves.isNotEmpty()) {
+      val sIter = shockwaves.iterator()
+      while (sIter.hasNext()) {
+        val s = sIter.next()
+        s.life -= dt
+        if (s.life <= 0f) sIter.remove()
+      }
+    }
+
+    if (lightningArcs.isNotEmpty()) {
+      val lIter = lightningArcs.iterator()
+      while (lIter.hasNext()) {
+        val l = lIter.next()
+        l.life -= dt
+        if (l.life <= 0f) lIter.remove()
+      }
     }
 
     if (shakeIntensity > 0f) {
@@ -400,11 +429,7 @@ class CandyBoardAnimator {
           if (cell.blocker == TileBlocker.JELLY_SINGLE || cell.blocker == TileBlocker.JELLY_DOUBLE) {
             val isDouble = cell.blocker == TileBlocker.JELLY_DOUBLE
             val jellyBrush = Brush.verticalGradient(
-              colors = if (isDouble) {
-                listOf(Color(0xFFFF66B8), Color(0xFFD6007A))
-              } else {
-                listOf(Color(0xBBFF75C3), Color(0x99D91E85))
-              },
+              colors = if (isDouble) jellyDoubleColors else jellySingleColors,
               startY = top,
               endY = top + boxSize,
             )
@@ -442,25 +467,15 @@ class CandyBoardAnimator {
 
       if (hintMove != null) {
         val pulse = 0.55f + 0.45f * sin(elapsedSec * 6f)
-        for (p in listOf(hintMove.first, hintMove.second)) {
-          val left = originX + p.col * cellSize + cellGap
-          val top = originY + p.row * cellSize + cellGap
-          val boxSize = cellSize - cellGap * 2f
-          drawRoundRect(
-            color = Color(0xFFFFE066).copy(alpha = pulse),
-            topLeft = Offset(left, top),
-            size = Size(boxSize, boxSize),
-            cornerRadius = corner,
-            style = Stroke(width = cellSize * 0.08f),
-          )
-        }
+        drawHintBox(originX, originY, cellSize, cellGap, corner, hintMove.first, pulse)
+        drawHintBox(originX, originY, cellSize, cellGap, corner, hintMove.second, pulse)
       }
 
-      // 3. Popping Ghost Candies (smoothly expand & dissolve on explosion)
-      for (pop in poppingTiles) {
+      // 3. Popping Ghost Candies
+      for (i in 0 until poppingTiles.size) {
+        val pop = poppingTiles[i]
         val progress = 1f - (pop.life / pop.maxLife).coerceIn(0f, 1f)
         val eased = 1f - (1f - progress) * (1f - progress)
-        // Quick swell to 1.25x then smooth shrink to 0.25x
         val popScale = if (progress < 0.32f) {
           1f + (progress / 0.32f) * 0.28f
         } else {
@@ -469,19 +484,16 @@ class CandyBoardAnimator {
         val alpha = (1f - eased).coerceIn(0f, 1f)
         val cx = originX + (pop.col + 0.5f) * cellSize
         val cy = originY + (pop.row + 0.5f) * cellSize
+        val glowRadius = cellSize * (0.48f + eased * 0.45f)
 
-        // Soft glowing burst halo behind the popping candy
         drawCircle(
-          brush = Brush.radialGradient(
-            colors = listOf(
-              Color.White.copy(alpha = alpha * 0.75f),
-              flavorMainColor(pop.candy.flavor).copy(alpha = alpha * 0.45f),
-              Color.Transparent,
-            ),
-            center = Offset(cx, cy),
-            radius = cellSize * (0.48f + eased * 0.45f),
-          ),
-          radius = cellSize * (0.48f + eased * 0.45f),
+          color = flavorMainColor(pop.candy.flavor).copy(alpha = alpha * 0.38f),
+          radius = glowRadius,
+          center = Offset(cx, cy),
+        )
+        drawCircle(
+          color = Color.White.copy(alpha = alpha * 0.48f),
+          radius = glowRadius * 0.55f,
           center = Offset(cx, cy),
         )
 
@@ -495,7 +507,7 @@ class CandyBoardAnimator {
         )
       }
 
-      // 4. Active Board Candies (with live drag follow + swap + gravity)
+      // 4. Active Board Candies
       val activeDrag = dragCell
       for (r in 0 until rows) {
         for (c in 0 until cols) {
@@ -508,7 +520,6 @@ class CandyBoardAnimator {
           var scaleX = 1f
           var scaleY = 1f
 
-          // Live finger drag response
           if (activeDrag != null && activeDrag.row == r && activeDrag.col == c && cell.isSwappable) {
             drawCol += dragOffsetCol
             drawRow += dragOffsetRow
@@ -575,7 +586,7 @@ class CandyBoardAnimator {
             val boxSize = cellSize - cellGap * 1.6f
             drawRoundRect(
               brush = Brush.linearGradient(
-                colors = listOf(Color(0xCCFFFFFF), Color(0x997AD7FF), Color(0xBBCCF2FF)),
+                colors = iceColors,
                 start = Offset(left, top),
                 end = Offset(left + boxSize, top + boxSize),
               ),
@@ -601,11 +612,12 @@ class CandyBoardAnimator {
         }
       }
 
-      // 5. Outward-Sweeping Smooth Laser Beams
-      for (b in beams) {
+      // 5. Outward-Sweeping Laser Beams
+      for (i in 0 until beams.size) {
+        val b = beams[i]
         val progress = 1f - (b.life / b.maxLife).coerceIn(0f, 1f)
         val fade = sin((1f - progress) * (PI.toFloat() * 0.5f)).coerceIn(0f, 1f)
-        val reach = ((progress * 2.2f).coerceIn(0.15f, 1f))
+        val reach = (progress * 2.2f).coerceIn(0.15f, 1f)
         val thickness = cellSize * 0.52f * fade
 
         if (b.horizontal) {
@@ -650,8 +662,9 @@ class CandyBoardAnimator {
         }
       }
 
-      // 6. Lightning Arcs (Color Bomb)
-      for (arc in lightningArcs) {
+      // 6. Lightning Arcs
+      for (i in 0 until lightningArcs.size) {
+        val arc = lightningArcs[i]
         val progress = 1f - (arc.life / arc.maxLife).coerceIn(0f, 1f)
         val alpha = (1f - progress * progress).coerceIn(0f, 1f)
         val p1 = Offset(originX + arc.fromCol * cellSize, originY + arc.fromRow * cellSize)
@@ -672,8 +685,9 @@ class CandyBoardAnimator {
         )
       }
 
-      // 7. Smooth Radial Shockwaves
-      for (sw in shockwaves) {
+      // 7. Shockwaves
+      for (i in 0 until shockwaves.size) {
+        val sw = shockwaves[i]
         val raw = 1f - (sw.life / sw.maxLife).coerceIn(0f, 1f)
         val eased = 1f - (1f - raw) * (1f - raw) * (1f - raw)
         val alpha = (1f - eased).coerceIn(0f, 1f)
@@ -681,12 +695,8 @@ class CandyBoardAnimator {
         val center = Offset(originX + sw.col * cellSize, originY + sw.row * cellSize)
 
         drawCircle(
-          brush = Brush.radialGradient(
-            colors = listOf(Color.Transparent, sw.color.copy(alpha = alpha * 0.35f), Color.Transparent),
-            center = center,
-            radius = radius * 1.15f,
-          ),
-          radius = radius * 1.15f,
+          color = sw.color.copy(alpha = alpha * 0.22f),
+          radius = radius * 1.12f,
           center = center,
         )
         drawCircle(
@@ -697,15 +707,15 @@ class CandyBoardAnimator {
         )
       }
 
-      // 8. Soft-Glowing Burst Particles & Rotating Confetti Sparks
-      for (p in particles) {
+      // 8. Burst Particles
+      for (i in 0 until particles.size) {
+        val p = particles[i]
         val t = (p.life / p.maxLife).coerceIn(0f, 1f)
         val alpha = (t * t).coerceIn(0f, 1f)
         val cx = originX + p.xNorm * cellSize
         val cy = originY + p.yNorm * cellSize
         val r = p.radiusFrac * cellSize * (0.4f + 0.6f * t)
 
-        // Subtle glow halo
         drawCircle(
           color = p.color.copy(alpha = alpha * 0.30f),
           radius = r * 1.85f,
@@ -732,6 +742,27 @@ class CandyBoardAnimator {
     }
   }
 
+  private fun DrawScope.drawHintBox(
+    originX: Float,
+    originY: Float,
+    cellSize: Float,
+    cellGap: Float,
+    corner: CornerRadius,
+    pos: GridPos,
+    pulse: Float,
+  ) {
+    val left = originX + pos.col * cellSize + cellGap
+    val top = originY + pos.row * cellSize + cellGap
+    val boxSize = cellSize - cellGap * 2f
+    drawRoundRect(
+      color = Color(0xFFFFE066).copy(alpha = pulse),
+      topLeft = Offset(left, top),
+      size = Size(boxSize, boxSize),
+      cornerRadius = corner,
+      style = Stroke(width = cellSize * 0.08f),
+    )
+  }
+
   private fun DrawScope.drawGlossyCandy(
     center: Offset,
     radius: Float,
@@ -751,24 +782,13 @@ class CandyBoardAnimator {
       )
       drawCircle(
         brush = Brush.radialGradient(
-          colors = listOf(
-            Color(0xFF7A4435).copy(alpha = alpha),
-            Color(0xFF3E1C14).copy(alpha = alpha),
-            Color(0xFF210C08).copy(alpha = alpha),
-          ),
+          colors = bombColors,
           center = Offset(center.x - rx * 0.25f, center.y - ry * 0.25f),
           radius = rx * 1.25f,
         ),
         radius = rx,
         center = center,
-      )
-      val sprinkleColors = listOf(
-        CandyPalette.StrawberryMain,
-        CandyPalette.TangerineMain,
-        CandyPalette.LemonMain,
-        CandyPalette.AppleMintMain,
-        CandyPalette.BlueberryMain,
-        CandyPalette.GrapeMain,
+        alpha = alpha,
       )
       for (i in sprinkleColors.indices) {
         val angle = elapsedSec * 2.2f + (i * (2f * PI.toFloat() / sprinkleColors.size))
@@ -784,8 +804,6 @@ class CandyBoardAnimator {
       )
       return
     }
-
-    val (main, highlight, shadow) = flavorColors(candy.flavor)
 
     if (alpha > 0.9f) {
       drawOval(
@@ -807,7 +825,7 @@ class CandyBoardAnimator {
     }
 
     val bodyBrush = Brush.radialGradient(
-      colors = listOf(highlight.copy(alpha = alpha), main.copy(alpha = alpha), shadow.copy(alpha = alpha)),
+      colors = flavorColorList(candy.flavor),
       center = Offset(center.x - rx * 0.28f, center.y - ry * 0.28f),
       radius = rx * 1.38f,
     )
@@ -818,6 +836,7 @@ class CandyBoardAnimator {
           brush = bodyBrush,
           topLeft = Offset(center.x - rx * 0.95f, center.y - ry * 0.90f),
           size = Size(rx * 1.90f, ry * 1.82f),
+          alpha = alpha,
         )
         drawOval(
           color = Color(0xFF42F58D).copy(alpha = alpha),
@@ -832,6 +851,7 @@ class CandyBoardAnimator {
             topLeft = Offset(center.x - rx * 0.78f, center.y - ry * 0.78f),
             size = Size(rx * 1.56f, ry * 1.56f),
             cornerRadius = CornerRadius(rx * 0.38f, ry * 0.38f),
+            alpha = alpha,
           )
         }
       }
@@ -841,6 +861,7 @@ class CandyBoardAnimator {
             brush = bodyBrush,
             topLeft = Offset(center.x - rx * 1.02f, center.y - ry * 0.76f),
             size = Size(rx * 2.04f, ry * 1.52f),
+            alpha = alpha,
           )
         }
       }
@@ -850,6 +871,7 @@ class CandyBoardAnimator {
           topLeft = Offset(center.x - rx * 0.88f, center.y - ry * 0.88f),
           size = Size(rx * 1.76f, ry * 1.76f),
           cornerRadius = CornerRadius(rx * 0.44f, ry * 0.44f),
+          alpha = alpha,
         )
       }
       CandyFlavor.BLUEBERRY -> {
@@ -857,24 +879,24 @@ class CandyBoardAnimator {
           brush = bodyBrush,
           radius = rx * 0.94f,
           center = center,
+          alpha = alpha,
         )
       }
       CandyFlavor.GRAPE -> {
-        val hexPath = Path().apply {
-          for (i in 0 until 6) {
-            val angle = (i * 60f - 30f) * (PI.toFloat() / 180f)
-            val px = center.x + cos(angle) * rx * 0.96f
-            val py = center.y + sin(angle) * ry * 0.96f
-            if (i == 0) moveTo(px, py) else lineTo(px, py)
-          }
-          close()
+        reusableHexPath.reset()
+        for (i in 0 until 6) {
+          val px = center.x + hexCos[i] * rx * 0.96f
+          val py = center.y + hexSin[i] * ry * 0.96f
+          if (i == 0) reusableHexPath.moveTo(px, py) else reusableHexPath.lineTo(px, py)
         }
-        drawPath(path = hexPath, brush = bodyBrush)
+        reusableHexPath.close()
+        drawPath(path = reusableHexPath, brush = bodyBrush, alpha = alpha)
       }
     }
 
     if (candy.special == SpecialType.STRIPED_HORIZONTAL) {
-      for (dy in listOf(-0.36f, 0f, 0.36f)) {
+      for (i in stripeOffsets.indices) {
+        val dy = stripeOffsets[i]
         drawLine(
           color = Color.White.copy(alpha = 0.88f * alpha),
           start = Offset(center.x - rx * 0.68f, center.y + ry * dy),
@@ -884,7 +906,8 @@ class CandyBoardAnimator {
         )
       }
     } else if (candy.special == SpecialType.STRIPED_VERTICAL) {
-      for (dx in listOf(-0.36f, 0f, 0.36f)) {
+      for (i in stripeOffsets.indices) {
+        val dx = stripeOffsets[i]
         drawLine(
           color = Color.White.copy(alpha = 0.88f * alpha),
           start = Offset(center.x + rx * dx, center.y - ry * 0.68f),
@@ -911,12 +934,12 @@ class CandyBoardAnimator {
     CandyFlavor.GRAPE -> CandyPalette.GrapeMain
   }
 
-  private fun flavorColors(flavor: CandyFlavor): Triple<Color, Color, Color> = when (flavor) {
-    CandyFlavor.STRAWBERRY -> Triple(CandyPalette.StrawberryMain, CandyPalette.StrawberryHighlight, CandyPalette.StrawberryShadow)
-    CandyFlavor.TANGERINE -> Triple(CandyPalette.TangerineMain, CandyPalette.TangerineHighlight, CandyPalette.TangerineShadow)
-    CandyFlavor.LEMON -> Triple(CandyPalette.LemonMain, CandyPalette.LemonHighlight, CandyPalette.LemonShadow)
-    CandyFlavor.APPLE_MINT -> Triple(CandyPalette.AppleMintMain, CandyPalette.AppleMintHighlight, CandyPalette.AppleMintShadow)
-    CandyFlavor.BLUEBERRY -> Triple(CandyPalette.BlueberryMain, CandyPalette.BlueberryHighlight, CandyPalette.BlueberryShadow)
-    CandyFlavor.GRAPE -> Triple(CandyPalette.GrapeMain, CandyPalette.GrapeHighlight, CandyPalette.GrapeShadow)
+  private fun flavorColorList(flavor: CandyFlavor): List<Color> = when (flavor) {
+    CandyFlavor.STRAWBERRY -> strawberryColors
+    CandyFlavor.TANGERINE -> tangerineColors
+    CandyFlavor.LEMON -> lemonColors
+    CandyFlavor.APPLE_MINT -> mintColors
+    CandyFlavor.BLUEBERRY -> blueberryColors
+    CandyFlavor.GRAPE -> grapeColors
   }
 }

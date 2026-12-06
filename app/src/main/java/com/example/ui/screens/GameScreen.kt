@@ -9,11 +9,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -44,20 +40,13 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Hardware
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarOutline
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -65,28 +54,27 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.example.R
 import com.example.game.BoosterType
 import com.example.game.GameStatus
 import com.example.game.GridPos
 import com.example.game.LevelObjective
 import com.example.game.ProgressSummary
+import com.example.ui.components.LiquidGlassCard
+import com.example.ui.components.LiquidGlassIconButton
+import com.example.ui.components.SpringBoardStageIcon
+import com.example.ui.components.SpringBoardTitleIcon
+import com.example.ui.components.liquidGlass
 import com.example.ui.game.BoardVisualCue
 import com.example.ui.game.CandyBoardCanvas
 import com.example.ui.game.GameFeedbackCue
@@ -94,8 +82,6 @@ import com.example.ui.game.GameUiState
 import com.example.ui.theme.BerryPink
 import com.example.ui.theme.DangerCoral
 import com.example.ui.theme.MintBurst
-import com.example.ui.theme.PlumCard
-import com.example.ui.theme.PlumDeep
 import com.example.ui.theme.PlumNight
 import com.example.ui.theme.SunGold
 import kotlinx.coroutines.flow.SharedFlow
@@ -147,26 +133,6 @@ fun GameScreen(
   }
 
   Box(modifier = Modifier.fillMaxSize()) {
-    Image(
-      painter = painterResource(id = R.drawable.img_candy_backdrop_1796536971762),
-      contentDescription = null,
-      contentScale = ContentScale.Crop,
-      modifier = Modifier.fillMaxSize(),
-    )
-    Box(
-      modifier = Modifier
-        .fillMaxSize()
-        .background(
-          Brush.verticalGradient(
-            colors = listOf(
-              PlumNight.copy(alpha = 0.80f),
-              PlumNight.copy(alpha = 0.72f),
-              PlumNight.copy(alpha = 0.90f),
-            ),
-          ),
-        ),
-    )
-
     BoxWithConstraints(
       modifier = Modifier
         .fillMaxSize()
@@ -178,7 +144,6 @@ fun GameScreen(
       val isCompactHeight = maxHeight < 680.dp
 
       if (isWideLayout) {
-        // Adaptive Side-by-Side Pane for Landscape Phones, Unfolded Foldables, and Tablets
         val sidebarWidth = (maxWidth * 0.36f).coerceIn(250.dp, 360.dp)
         Row(
           modifier = Modifier.fillMaxSize(),
@@ -204,7 +169,6 @@ fun GameScreen(
 
             Spacer(Modifier.height(12.dp))
 
-            // 2x2 Booster Grid for wide sidebars
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
               Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 BoosterButton(
@@ -253,7 +217,6 @@ fun GameScreen(
             }
           }
 
-          // Right Playfield sized dynamically to max available square
           BoxWithConstraints(
             modifier = Modifier
               .weight(1f)
@@ -279,7 +242,6 @@ fun GameScreen(
           }
         }
       } else {
-        // Adaptive Portrait Layout (scales seamlessly from compact 5" phones to large tablets)
         Column(
           modifier = Modifier.fillMaxSize(),
           horizontalAlignment = Alignment.CenterHorizontally,
@@ -400,6 +362,8 @@ fun GameScreen(
       }
       GameStatus.PAUSED -> {
         PauseDialog(
+          stageNumber = if (uiState.isInfinityMarathon) uiState.infinityWave else uiState.levelConfig.levelNumber,
+          isInfinity = uiState.isInfinityMarathon,
           soundEnabled = progress.soundEnabled,
           hapticsEnabled = progress.hapticsEnabled,
           onResume = onResume,
@@ -426,13 +390,9 @@ private fun GameTopBar(
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.SpaceBetween,
   ) {
-    IconButton(
+    LiquidGlassIconButton(
       onClick = onPause,
-      modifier = Modifier
-        .size(48.dp)
-        .clip(CircleShape)
-        .background(PlumCard.copy(alpha = 0.9f))
-        .testTag("game_pause_button"),
+      modifier = Modifier.testTag("game_pause_button"),
     ) {
       Icon(
         imageVector = Icons.Rounded.Pause,
@@ -441,53 +401,61 @@ private fun GameTopBar(
       )
     }
 
-    Surface(
-      color = PlumCard.copy(alpha = 0.92f),
-      shape = RoundedCornerShape(50),
-      border = BorderStroke(
-        1.2.dp,
-        if (uiState.isInfinityMarathon) MintBurst else BerryPink.copy(alpha = 0.7f),
-      ),
+    // Liquid Glass stage pill with SpringBoard stage icon backdrop
+    LiquidGlassCard(
+      cornerRadius = 26.dp,
+      tintColor = Color(0xFF3E1C6D),
+      tintAlpha = 0.50f,
+      accentRimColor = if (uiState.isInfinityMarathon) MintBurst else BerryPink,
+      elevation = 8.dp,
     ) {
       Row(
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        modifier = Modifier.padding(start = 6.dp, end = 16.dp, top = 5.dp, bottom = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
         if (uiState.isInfinityMarathon) {
-          Icon(
-            imageVector = Icons.Rounded.AllInclusive,
+          SpringBoardTitleIcon(
+            icon = Icons.Rounded.AllInclusive,
             contentDescription = null,
-            tint = MintBurst,
-            modifier = Modifier.size(18.dp),
+            size = 32.dp,
+            topColor = MintBurst,
+            bottomColor = Color(0xFF0077CC),
+            accentColor = Color.White,
           )
-          Spacer(Modifier.width(6.dp))
+          Spacer(Modifier.width(8.dp))
           Text(
             text = "Infinity • Gel. ${uiState.infinityWave}",
             style = MaterialTheme.typography.titleMedium,
             color = Color.White,
+            fontWeight = FontWeight.Bold,
           )
         } else {
+          SpringBoardStageIcon(
+            stageNumber = uiState.levelConfig.levelNumber,
+            unlocked = true,
+            isCurrent = true,
+            size = 32.dp,
+          )
+          Spacer(Modifier.width(8.dp))
           Text(
             text = stringResource(R.string.level_label, uiState.levelConfig.levelNumber),
             style = MaterialTheme.typography.titleMedium,
             color = Color.White,
+            fontWeight = FontWeight.Bold,
           )
         }
       }
     }
 
-    IconButton(
+    LiquidGlassIconButton(
       onClick = onToggleSound,
-      modifier = Modifier
-        .size(48.dp)
-        .clip(CircleShape)
-        .background(PlumCard.copy(alpha = 0.9f))
-        .testTag("game_sound_toggle"),
+      accentRimColor = if (soundEnabled) SunGold else Color.White.copy(alpha = 0.4f),
+      modifier = Modifier.testTag("game_sound_toggle"),
     ) {
       Icon(
         imageVector = if (soundEnabled) Icons.AutoMirrored.Rounded.VolumeUp else Icons.AutoMirrored.Rounded.VolumeOff,
         contentDescription = stringResource(if (soundEnabled) R.string.sound_on else R.string.sound_off),
-        tint = if (soundEnabled) SunGold else Color.White.copy(alpha = 0.5f),
+        tint = if (soundEnabled) SunGold else Color.White.copy(alpha = 0.55f),
       )
     }
   }
@@ -506,18 +474,24 @@ private fun BoxScope.BoardOverlayBanners(
       .align(Alignment.TopCenter)
       .padding(top = 12.dp),
   ) {
-    Surface(
-      color = SunGold,
-      shape = RoundedCornerShape(50),
-      shadowElevation = 10.dp,
-      border = BorderStroke(2.dp, Color.White),
+    Box(
+      modifier = Modifier
+        .clip(RoundedCornerShape(50))
+        .background(Brush.horizontalGradient(listOf(SunGold, Color(0xFFFFD84D))))
+        .liquidGlass(
+          cornerRadius = 24.dp,
+          tintColor = SunGold,
+          tintAlpha = 0.2f,
+          accentRimColor = Color.White,
+          borderWidth = 1.6.dp,
+        )
+        .padding(horizontal = 20.dp, vertical = 8.dp),
     ) {
       Text(
         text = uiState.comboBanner.orEmpty(),
         style = MaterialTheme.typography.titleLarge,
         color = PlumNight,
         fontWeight = FontWeight.Bold,
-        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
       )
     }
   }
@@ -535,10 +509,13 @@ private fun BoxScope.BoardOverlayBanners(
       .align(Alignment.BottomCenter)
       .padding(bottom = 12.dp),
   ) {
-    Surface(
-      color = PlumNight.copy(alpha = 0.94f),
-      shape = RoundedCornerShape(50),
-      border = BorderStroke(1.5.dp, MintBurst),
+    LiquidGlassCard(
+      cornerRadius = 24.dp,
+      tintColor = PlumNight,
+      tintAlpha = 0.72f,
+      accentRimColor = MintBurst,
+      borderWidth = 1.4.dp,
+      elevation = 10.dp,
     ) {
       Row(
         modifier = Modifier.padding(
@@ -611,10 +588,12 @@ private fun HudStatusPanel(
   val lowMoves = uiState.movesLeft <= 5
   val metricStyle = if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineLarge
 
-  Surface(
-    color = PlumCard.copy(alpha = 0.90f),
-    shape = RoundedCornerShape(22.dp),
-    border = BorderStroke(1.2.dp, Color.White.copy(alpha = 0.16f)),
+  LiquidGlassCard(
+    cornerRadius = 24.dp,
+    tintColor = Color(0xFF3C1A6B),
+    tintAlpha = 0.48f,
+    accentRimColor = Color(0xFFFF8EC4),
+    elevation = 10.dp,
     modifier = Modifier.fillMaxWidth(),
   ) {
     Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = if (compact) 8.dp else 10.dp)) {
@@ -627,7 +606,7 @@ private fun HudStatusPanel(
           Text(
             text = stringResource(R.string.moves_label),
             style = MaterialTheme.typography.labelSmall,
-            color = Color(0xFFD9C7F2),
+            color = Color(0xFFE0CCF7),
           )
           Text(
             text = uiState.movesLeft.toString(),
@@ -669,7 +648,7 @@ private fun HudStatusPanel(
                 Text(
                   text = if (chasingThreeStar) "Target ★ ✓ • Kejar 3★" else "Target (1★)",
                   style = MaterialTheme.typography.labelSmall,
-                  color = if (chasingThreeStar) MintBurst else Color(0xFFD9C7F2),
+                  color = if (chasingThreeStar) MintBurst else Color(0xFFE0CCF7),
                 )
                 Text(
                   text = "${formatCompactScore(displayedObjectiveScore)} / ${formatCompactScore(goalValue)}",
@@ -693,7 +672,7 @@ private fun HudStatusPanel(
                 Icon(
                   imageVector = if (i <= activeStars) Icons.Rounded.Star else Icons.Rounded.StarOutline,
                   contentDescription = null,
-                  tint = if (i <= activeStars) SunGold else Color.White.copy(alpha = 0.25f),
+                  tint = if (i <= activeStars) SunGold else Color.White.copy(alpha = 0.28f),
                   modifier = Modifier.size(14.dp),
                 )
               }
@@ -716,7 +695,7 @@ private fun HudStatusPanel(
           .fillMaxWidth()
           .height(if (compact) 8.dp else 10.dp)
           .clip(RoundedCornerShape(5.dp))
-          .background(PlumNight),
+          .background(PlumNight.copy(alpha = 0.72f)),
       ) {
         val barWidth = maxWidth
         Box(
@@ -763,18 +742,20 @@ private fun BoosterButton(
   modifier: Modifier = Modifier,
   compact: Boolean = false,
 ) {
-  Surface(
-    modifier = modifier
-      .height(if (compact) 54.dp else 62.dp)
-      .clip(RoundedCornerShape(18.dp))
-      .border(
-        width = if (armed) 2.2.dp else 1.dp,
-        color = if (armed) Color.White else accentColor.copy(alpha = if (enabled) 0.6f else 0.2f),
-        shape = RoundedCornerShape(18.dp),
-      )
-      .clickable(enabled = enabled, onClick = onClick),
-    color = if (armed) accentColor else PlumCard.copy(alpha = if (enabled) 0.92f else 0.45f),
-    shape = RoundedCornerShape(18.dp),
+  LiquidGlassCard(
+    cornerRadius = 18.dp,
+    tintColor = if (armed) accentColor else Color(0xFF3E1C6D),
+    tintAlpha = when {
+      armed -> 0.82f
+      enabled -> 0.46f
+      else -> 0.25f
+    },
+    accentRimColor = if (armed) Color.White else accentColor.copy(alpha = if (enabled) 0.8f else 0.25f),
+    borderWidth = if (armed) 2.dp else 1.2.dp,
+    elevation = if (armed) 12.dp else 6.dp,
+    onClick = onClick,
+    enabled = enabled,
+    modifier = modifier.height(if (compact) 54.dp else 62.dp),
   ) {
     Box(
       modifier = Modifier
@@ -802,7 +783,7 @@ private fun BoosterButton(
 
       if (count != null) {
         Surface(
-          color = PlumNight,
+          color = PlumNight.copy(alpha = 0.9f),
           shape = CircleShape,
           modifier = Modifier
             .align(Alignment.TopEnd)
@@ -815,290 +796,6 @@ private fun BoosterButton(
               color = SunGold,
             )
           }
-        }
-      }
-    }
-  }
-}
-
-@Composable
-private fun WinDialog(
-  uiState: GameUiState,
-  onNextLevel: () -> Unit,
-  onReplay: () -> Unit,
-  onBackToMap: () -> Unit,
-) {
-  Dialog(
-    onDismissRequest = {},
-    properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
-  ) {
-    Surface(
-      shape = RoundedCornerShape(28.dp),
-      color = PlumDeep,
-      border = BorderStroke(2.dp, SunGold),
-      modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth(),
-    ) {
-      Column(
-        modifier = Modifier.padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-      ) {
-        Text(
-          text = stringResource(R.string.level_complete_title),
-          style = MaterialTheme.typography.headlineLarge,
-          color = SunGold,
-          textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          for (i in 1..3) {
-            Icon(
-              imageVector = if (i <= uiState.earnedStars) Icons.Rounded.Star else Icons.Rounded.StarOutline,
-              contentDescription = null,
-              tint = if (i <= uiState.earnedStars) SunGold else Color.White.copy(alpha = 0.28f),
-              modifier = Modifier.size(44.dp),
-            )
-          }
-        }
-        Spacer(Modifier.height(14.dp))
-        Text(
-          text = "${stringResource(R.string.score_label)}: ${uiState.score}",
-          style = MaterialTheme.typography.headlineMedium,
-          color = Color.White,
-        )
-        Spacer(Modifier.height(22.dp))
-        Button(
-          onClick = onNextLevel,
-          modifier = Modifier
-            .fillMaxWidth()
-            .height(54.dp)
-            .shadow(10.dp, RoundedCornerShape(27.dp), spotColor = BerryPink)
-            .testTag("win_next_level_button"),
-          shape = RoundedCornerShape(27.dp),
-          colors = ButtonDefaults.buttonColors(containerColor = BerryPink),
-        ) {
-          Text(
-            text = stringResource(R.string.next_level),
-            style = MaterialTheme.typography.titleMedium,
-          )
-        }
-        if (uiState.earnedStars < 3) {
-          Spacer(Modifier.height(10.dp))
-          OutlinedButton(
-            onClick = onReplay,
-            modifier = Modifier
-              .fillMaxWidth()
-              .height(48.dp)
-              .testTag("win_replay_button"),
-            shape = RoundedCornerShape(24.dp),
-            border = BorderStroke(1.dp, MintBurst),
-          ) {
-            Icon(
-              imageVector = Icons.Rounded.Refresh,
-              contentDescription = null,
-              tint = MintBurst,
-              modifier = Modifier.size(18.dp),
-            )
-            Spacer(Modifier.width(6.dp))
-            Text(
-              text = stringResource(R.string.restart_level),
-              color = MintBurst,
-              style = MaterialTheme.typography.labelLarge,
-            )
-          }
-        }
-        Spacer(Modifier.height(10.dp))
-        OutlinedButton(
-          onClick = onBackToMap,
-          modifier = Modifier
-            .fillMaxWidth()
-            .height(48.dp),
-          shape = RoundedCornerShape(24.dp),
-          border = BorderStroke(1.dp, Color.White.copy(alpha = 0.35f)),
-        ) {
-          Text(
-            text = stringResource(R.string.back_to_map),
-            color = Color.White,
-            style = MaterialTheme.typography.labelLarge,
-          )
-        }
-      }
-    }
-  }
-}
-
-@Composable
-private fun LoseDialog(
-  uiState: GameUiState,
-  onRetry: () -> Unit,
-  onHome: () -> Unit,
-) {
-  Dialog(
-    onDismissRequest = {},
-    properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
-  ) {
-    Surface(
-      shape = RoundedCornerShape(28.dp),
-      color = PlumDeep,
-      border = BorderStroke(2.dp, DangerCoral),
-      modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth(),
-    ) {
-      Column(
-        modifier = Modifier.padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-      ) {
-        Text(
-          text = stringResource(R.string.level_failed_title),
-          style = MaterialTheme.typography.headlineLarge,
-          color = DangerCoral,
-          textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(8.dp))
-        Text(
-          text = if (uiState.isInfinityMarathon) {
-            "Gelombang ${uiState.infinityWave} • Skor ${uiState.score}"
-          } else {
-            "${stringResource(R.string.score_label)}: ${uiState.score}"
-          },
-          style = MaterialTheme.typography.titleLarge,
-          color = Color.White,
-          textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(22.dp))
-        Button(
-          onClick = onRetry,
-          modifier = Modifier
-            .fillMaxWidth()
-            .height(54.dp)
-            .testTag("lose_retry_button"),
-          shape = RoundedCornerShape(27.dp),
-          colors = ButtonDefaults.buttonColors(containerColor = MintBurst, contentColor = PlumNight),
-        ) {
-          Icon(imageVector = Icons.Rounded.Refresh, contentDescription = null)
-          Spacer(Modifier.width(8.dp))
-          Text(
-            text = stringResource(R.string.retry_level),
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-          )
-        }
-        Spacer(Modifier.height(10.dp))
-        OutlinedButton(
-          onClick = onHome,
-          modifier = Modifier
-            .fillMaxWidth()
-            .height(48.dp),
-          shape = RoundedCornerShape(24.dp),
-          border = BorderStroke(1.dp, Color.White.copy(alpha = 0.35f)),
-        ) {
-          Text(
-            text = stringResource(R.string.back_to_home),
-            color = Color.White,
-            style = MaterialTheme.typography.labelLarge,
-          )
-        }
-      }
-    }
-  }
-}
-
-@Composable
-private fun PauseDialog(
-  soundEnabled: Boolean,
-  hapticsEnabled: Boolean,
-  onResume: () -> Unit,
-  onRestart: () -> Unit,
-  onToggleSound: () -> Unit,
-  onToggleHaptics: () -> Unit,
-  onQuit: () -> Unit,
-) {
-  Dialog(onDismissRequest = onResume) {
-    Surface(
-      shape = RoundedCornerShape(28.dp),
-      color = PlumDeep,
-      border = BorderStroke(1.5.dp, Color.White.copy(alpha = 0.25f)),
-      modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth(),
-    ) {
-      Column(
-        modifier = Modifier.padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-      ) {
-        Text(
-          text = stringResource(R.string.pause_title),
-          style = MaterialTheme.typography.headlineMedium,
-          color = Color.White,
-        )
-        Spacer(Modifier.height(16.dp))
-
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-          Text(
-            text = stringResource(if (soundEnabled) R.string.sound_on else R.string.sound_off),
-            style = MaterialTheme.typography.bodyLarge,
-            color = Color.White,
-          )
-          Switch(
-            checked = soundEnabled,
-            onCheckedChange = { onToggleSound() },
-            colors = SwitchDefaults.colors(checkedThumbColor = PlumNight, checkedTrackColor = SunGold),
-          )
-        }
-
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-          Text(
-            text = stringResource(if (hapticsEnabled) R.string.haptics_on else R.string.haptics_off),
-            style = MaterialTheme.typography.bodyLarge,
-            color = Color.White,
-          )
-          Switch(
-            checked = hapticsEnabled,
-            onCheckedChange = { onToggleHaptics() },
-            colors = SwitchDefaults.colors(checkedThumbColor = PlumNight, checkedTrackColor = MintBurst),
-          )
-        }
-
-        Spacer(Modifier.height(18.dp))
-
-        Button(
-          onClick = onResume,
-          modifier = Modifier
-            .fillMaxWidth()
-            .height(52.dp)
-            .testTag("pause_resume_button"),
-          shape = RoundedCornerShape(26.dp),
-          colors = ButtonDefaults.buttonColors(containerColor = BerryPink),
-        ) {
-          Icon(imageVector = Icons.Rounded.PlayArrow, contentDescription = null)
-          Spacer(Modifier.width(6.dp))
-          Text(text = stringResource(R.string.resume_game), style = MaterialTheme.typography.titleMedium)
-        }
-        Spacer(Modifier.height(10.dp))
-        OutlinedButton(
-          onClick = onRestart,
-          modifier = Modifier
-            .fillMaxWidth()
-            .height(48.dp),
-          shape = RoundedCornerShape(24.dp),
-          border = BorderStroke(1.dp, MintBurst),
-        ) {
-          Text(text = stringResource(R.string.restart_level), color = MintBurst)
-        }
-        Spacer(Modifier.height(10.dp))
-        OutlinedButton(
-          onClick = onQuit,
-          modifier = Modifier
-            .fillMaxWidth()
-            .height(48.dp),
-          shape = RoundedCornerShape(24.dp),
-          border = BorderStroke(1.dp, Color.White.copy(alpha = 0.3f)),
-        ) {
-          Text(text = stringResource(R.string.back_to_home), color = Color.White)
         }
       }
     }
