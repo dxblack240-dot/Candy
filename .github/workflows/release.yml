@@ -1,0 +1,93 @@
+name: Release APK
+
+on:
+  push:
+    tags:
+      - 'v*'          # contoh: v1.0, v1.0.1
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Nama tag rilis (contoh: v1.0)'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Beri izin eksekusi gradlew
+        run: chmod +x ./gradlew
+
+      - name: Tentukan tag rilis
+        id: tag
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "name=${{ github.event.inputs.tag }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "name=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Generate debug.keystore
+        run: |
+          keytool -genkeypair -v \
+            -keystore debug.keystore \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
+
+      - name: Buat .env dari .env.example
+        run: cp .env.example .env
+
+      - name: Cek secret keystore
+        id: ks
+        env:
+          KS: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KS" ]; then echo "available=true" >> "$GITHUB_OUTPUT"; else echo "available=false" >> "$GITHUB_OUTPUT"; fi
+
+      # Jika keystore tersedia -> APK release (signed)
+      - name: Build Release APK
+        if: steps.ks.outputs.available == 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/my-upload-key.jks"
+          export KEYSTORE_PATH="$RUNNER_TEMP/my-upload-key.jks"
+          ./gradlew assembleRelease --stacktrace
+          mkdir -p dist
+          cp app/build/outputs/apk/release/*.apk "dist/SugarPop-${{ steps.tag.outputs.name }}.apk"
+
+      # Jika tidak ada keystore -> pakai debug APK sebagai cadangan
+      - name: Build Debug APK (fallback)
+        if: steps.ks.outputs.available != 'true'
+        run: |
+          ./gradlew assembleDebug --stacktrace
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/*.apk "dist/SugarPop-${{ steps.tag.outputs.name }}-debug.apk"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.tag.outputs.name }}
+          name: Sugar Pop ${{ steps.tag.outputs.name }}
+          generate_release_notes: true
+          files: dist/*.apk
